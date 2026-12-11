@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: insurecore
+      POSTGRES_PASSWORD: insurecore_dev
+      POSTGRES_DB: insurecore
+    ports: ["5460:5432"]
+    volumes: [insurecore_pg:/var/lib/postgresql/data, ./db/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U insurecore -d insurecore"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    ports: ["6410:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    build: ./apps/api
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgres://insurecore:insurecore_dev@postgres:5432/insurecore
+      JWT_SECRET: ${JWT_SECRET:-local_only_change_me_please_123456789}
+      REDIS_URL: redis://redis:6379
+    ports: ["4030:4000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  analytics:
+    build: ./services/analytics
+    ports: ["8030:8000"]
+  web:
+    build: ./apps/web
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:4030
+    ports: ["3030:3000"]
+    depends_on: [api]
+volumes:
+  insurecore_pg:
